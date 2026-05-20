@@ -1,0 +1,210 @@
+import json
+import webbrowser
+from pathlib import Path
+
+DB_FILE    = Path("papers_db.json")
+HTML_FILE  = Path("gvrp_report.html")
+
+
+def _render_list(items: list[str]) -> str:
+    """Chuyển list thành <ul> HTML. Trả về dấu gạch ngang nếu list rỗng."""
+    if not items:
+        return "<span class='empty'>—</span>"
+    items_html = "".join(f"<li>{item}</li>" for item in items)
+    return f"<ul>{items_html}</ul>"
+
+
+def _render_rows(papers: list[dict]) -> str:
+    """Render từng paper thành một <tr>."""
+    if not papers:
+        return "<tr><td colspan='6' class='empty'>Chưa có dữ liệu.</td></tr>"
+
+    rows = []
+    for p in papers:
+        authors_str = ", ".join(p.get("authors", [])) or "—"
+        year        = p.get("year") or "—"
+
+        row = f"""
+        <tr>
+          <td>
+            <strong>{p.get('title', '—')}</strong>
+            <div class="meta">{authors_str} · {year}</div>
+          </td>
+          <td class="math">$${p.get('objective_function', '—')}$$</td>
+          <td>{_render_list(p.get('constraints', []))}</td>
+          <td>{p.get('algorithm_name', '—')}</td>
+          <td>{_render_list(p.get('libraries_and_solvers', []))}</td>
+          <td>
+            <span class="badge">{p.get('vehicle_type', '—')}</span>
+            <div class="meta">{p.get('benchmark_dataset', '—')}</div>
+          </td>
+        </tr>"""
+        rows.append(row)
+
+    return "\n".join(rows)
+
+
+def generate_html() -> Path:
+    """
+    Đọc papers_db.json, tạo gvrp_report.html và mở trình duyệt.
+
+    Returns:
+        Path của file HTML vừa tạo.
+
+    Raises:
+        FileNotFoundError: Nếu papers_db.json chưa tồn tại.
+    """
+    if not DB_FILE.exists():
+        raise FileNotFoundError(
+            f"'{DB_FILE}' chưa tồn tại. "
+            "Hãy chạy lệnh 'run' để phân tích ít nhất một bài báo trước."
+        )
+
+    papers = json.loads(DB_FILE.read_text(encoding="utf-8"))
+    total  = len(papers)
+    rows   = _render_rows(papers)
+
+    html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GVRP Research Report</title>
+
+  <!-- MathJax: render LaTeX trong cột Objective Function -->
+  <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+  <script id="MathJax-script" async
+    src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js">
+  </script>
+
+  <style>
+    *, *::before, *::after {{ box-sizing: border-box; margin: 0; padding: 0; }}
+
+    body {{
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f5f7fa;
+      color: #1a1a2e;
+      padding: 2rem;
+    }}
+
+    header {{
+      margin-bottom: 2rem;
+    }}
+    header h1 {{
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: #16213e;
+    }}
+    header p {{
+      margin-top: .4rem;
+      color: #555;
+      font-size: .95rem;
+    }}
+
+    .table-wrapper {{
+      overflow-x: auto;
+      border-radius: 10px;
+      box-shadow: 0 2px 12px rgba(0,0,0,.08);
+    }}
+
+    table {{
+      width: 100%;
+      border-collapse: collapse;
+      background: #fff;
+      font-size: .9rem;
+    }}
+
+    thead th {{
+      background: #16213e;
+      color: #fff;
+      padding: .85rem 1rem;
+      text-align: left;
+      font-weight: 600;
+      letter-spacing: .03em;
+      white-space: nowrap;
+    }}
+
+    tbody tr {{
+      border-bottom: 1px solid #eef0f4;
+      transition: background .15s;
+    }}
+    tbody tr:last-child {{ border-bottom: none; }}
+    tbody tr:hover {{ background: #f0f4ff; }}
+
+    td {{
+      padding: .8rem 1rem;
+      vertical-align: top;
+      line-height: 1.5;
+    }}
+
+    /* Cột Objective Function — chữ nhỏ hơn để LaTeX vừa ô */
+    td.math {{ font-size: .82rem; max-width: 220px; }}
+
+    ul {{
+      padding-left: 1.1rem;
+      margin: 0;
+    }}
+    ul li {{ margin-bottom: .25rem; }}
+
+    .meta {{
+      font-size: .78rem;
+      color: #888;
+      margin-top: .25rem;
+    }}
+
+    .badge {{
+      display: inline-block;
+      background: #e8f4fd;
+      color: #1565c0;
+      border-radius: 4px;
+      padding: .15rem .5rem;
+      font-size: .78rem;
+      font-weight: 600;
+    }}
+
+    .empty {{ color: #bbb; font-style: italic; }}
+
+    footer {{
+      margin-top: 2rem;
+      text-align: center;
+      font-size: .8rem;
+      color: #aaa;
+    }}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>📊 GVRP Research Report</h1>
+    <p>Tổng số bài báo: <strong>{total}</strong> · Được tạo bởi GVRP Research Agent</p>
+  </header>
+
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Title / Authors</th>
+          <th>Objective Function</th>
+          <th>Constraints</th>
+          <th>Algorithm</th>
+          <th>Libraries &amp; Solvers</th>
+          <th>Vehicle / Benchmark</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows}
+      </tbody>
+    </table>
+  </div>
+
+  <footer>
+    Generated by GVRP Research Agent · {total} paper(s) analyzed
+  </footer>
+</body>
+</html>"""
+
+    HTML_FILE.write_text(html, encoding="utf-8")
+
+    # Mở trình duyệt — dùng absolute path để tránh lỗi trên Windows
+    webbrowser.open(HTML_FILE.resolve().as_uri())
+
+    return HTML_FILE
